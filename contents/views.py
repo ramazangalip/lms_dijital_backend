@@ -11,65 +11,18 @@ from rest_framework.permissions import IsAdminUser
 from django.db.models import Sum, Count, Avg, F, Q, FloatField
 from django.conf import settings
 from django.shortcuts import get_object_or_404
-import google as genai
-from google.cloud import aiplatform
 import requests
-from google.auth import default
-from google.auth.transport.requests import Request as AuthRequest
-import vertexai
-from vertexai.generative_models import GenerativeModel
-from google.oauth2 import service_account
-import os
-import json
 from rest_framework.renderers import BaseRenderer
 from rest_framework.authentication import TokenAuthentication, SessionAuthentication
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 # --- YARDIMCI FONKSİYONLAR ---
 
-# views.py başındaki importları ve init_vertex_ai kısmını şu şekilde güncelleyin:
-
-def init_vertex_ai():
-    """Vertex AI için sadece Erişim Token'ı hazırlar. RAM ve Süre dostudur."""
-    import os, json
-    from django.conf import settings
-    from google.oauth2 import service_account
-    import google.auth.transport.requests
-
-    PROJECT_ID = "lmsproject-484210"
-    LOCATION = "us-central1"
-    creds_json = os.environ.get("GOOGLE_CREDENTIALS_JSON")
-    
-    try:
-        if creds_json:
-            creds_dict = json.loads(creds_json.strip())
-            credentials = service_account.Credentials.from_service_account_info(
-                creds_dict, scopes=['https://www.googleapis.com/auth/cloud-platform']
-            )
-        else:
-            local_path = os.path.join(settings.BASE_DIR, "google_creds.json")
-            credentials = service_account.Credentials.from_service_account_file(
-                local_path, scopes=['https://www.googleapis.com/auth/cloud-platform']
-            )
-
-        auth_req = google.auth.transport.requests.Request()
-        credentials.refresh(auth_req)
-        
-        return {
-            "token": credentials.token,
-            "project_id": PROJECT_ID,
-            "location": LOCATION,
-            "model_id": "gemini-2.5-pro"
-        }
-    except Exception as e:
-        print(f"DEBUG: Kimlik Hatası -> {str(e)}")
-        raise e
-
-OPENROUTER_API_KEY = "de9227d0a9151854c349c8ea01294bc3c0eb79b805a2a65bf21f4be8c2bbf3a7"
-
 def call_openrouter_ai(prompt_text, temperature=0.7, timeout=12):
     """OpenRouter API üzerinden google/gemma-2-27b-it modeline istek atar."""
-    api_key = OPENROUTER_API_KEY.strip()
+    api_key = getattr(settings, "OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        raise ValueError("OPENROUTER_API_KEY ortam değişkeni tanımlı değil.")
     auth_header = api_key if api_key.startswith("sk-or-") else f"sk-or-v1-{api_key}"
     
     headers = {

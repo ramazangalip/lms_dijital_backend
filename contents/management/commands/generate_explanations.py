@@ -1,34 +1,13 @@
-import os
-import json
 import time
 from django.core.management.base import BaseCommand
 from contents.models import QuizQuestion
-import vertexai
-from vertexai.generative_models import GenerativeModel
-from google.oauth2 import service_account
+from contents.views import call_openrouter_ai
+
 
 class Command(BaseCommand):
     help = 'Boş olan tüm soru analizlerini (explanation) AI ile doldurur.'
 
-    def init_vertex_ai(self):
-        PROJECT_ID = "lmsproject-484210"
-        LOCATION = "us-central1"
-        # Render/Koyeb üzerindeki Environment Variable'dan veya yerel JSON'dan çeker
-        creds_json = os.environ.get("GOOGLE_CREDENTIALS_JSON")
-        
-        if creds_json:
-            creds_dict = json.loads(creds_json)
-            credentials = service_account.Credentials.from_service_account_info(creds_dict)
-            vertexai.init(project=PROJECT_ID, location=LOCATION, credentials=credentials)
-        else:
-            self.stdout.write(self.style.WARNING("UYARI: Kimlik bilgileri Environment Variable'da bulunamadı."))
-            vertexai.init(project=PROJECT_ID, location=LOCATION)
-        
-        return GenerativeModel("gemini-2.5-pro")
-
     def handle(self, *args, **options):
-        model = self.init_vertex_ai()
-        
         # Sadece açıklaması boş olan soruları getir
         questions = QuizQuestion.objects.filter(explanation__isnull=True) | QuizQuestion.objects.filter(explanation="")
         
@@ -54,8 +33,7 @@ class Command(BaseCommand):
 )
 
             try:
-                response = model.generate_content(prompt)
-                analysis_text = response.text.strip()
+                analysis_text = call_openrouter_ai(prompt, temperature=0.7, timeout=30).strip()
                 
                 # Veritabanına kaydet
                 question.explanation = analysis_text
